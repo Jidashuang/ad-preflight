@@ -1,0 +1,73 @@
+// 指摘の文章。数字は checks.js の params だけを使う。
+import { FIELDS } from './csv.js';
+const n = (x) => Number(x).toLocaleString('en-US');
+const yj = (x) => `${n(x)}円`, ye = (x) => `¥${n(x)}`;
+const F = (key, lang) => FIELDS.find((f) => f.key === key)?.[lang] ?? key;
+
+// 各項目: [何が問題か, なぜ, どう直すか]
+const M = {
+  platform_unknown: (p) => ({ ja: [`媒体「${p.value}」に対応していません`, '基準がないため、予算も素材も判定できません。', 'smartnews / google_demand_gen / meta のどれかを入れてください。'], en: [`Platform "${p.value}" is not supported`, 'There are no thresholds to judge it against.', 'Use smartnews, google_demand_gen or meta.'] }),
+  goal_unknown: (p) => ({ ja: [`目的「${p.value}」を読み取れません`, '目的によって見る項目が変わります。', 'conversion / traffic / awareness のどれかを入れてください。'], en: [`Goal "${p.value}" is not recognised`, 'The goal decides which checks apply.', 'Use conversion, traffic or awareness.'] }),
+  campaign_missing: () => ({ ja: ['キャンペーン名が空の行があります', 'どの設定への指摘か特定できません。', 'キャンペーン名を入れてください。'], en: ['Some rows have no campaign name', 'Findings cannot be traced to a setup.', 'Add the campaign name.'] }),
+  inconsistent: (p) => ({ ja: [`同じキャンペーンで「${F(p.field, 'ja')}」が違います：${p.values}`, 'どれが正しいか分からないまま入稿すると、違う設定で配信されます。', '正しい値を確認して、全行をそろえてください。'], en: [`"${F(p.field, 'en')}" differs inside one campaign: ${p.values}`, 'The wrong value may go live.', 'Confirm the right value and use it in every row.'] }),
+  bad_number: (p) => ({ ja: [`「${F(p.field, 'ja')}」が正しい数字ではありません：${p.value}`, '予算の計算ができません。', '0より大きい数字を入れてください。'], en: [`"${F(p.field, 'en')}" is not a valid number: ${p.value}`, 'Budget maths cannot run.', 'Enter a number above 0.'] }),
+  date_invalid: (p) => ({ ja: [`日付を読み取れません（開始 ${p.start}、終了 ${p.end}）`, '配信期間と総額を計算できません。', '2027-01-15 の形で入れてください。'], en: [`Dates cannot be read (start ${p.start}, end ${p.end})`, 'Run length and total spend are unknown.', 'Use the format 2027-01-15.'] }),
+  date_reversed: (p) => ({ ja: [`終了日 ${p.end} が開始日 ${p.start} より前です`, 'このままでは配信されません。', '開始日と終了日を確認してください。'], en: [`End ${p.end} is before start ${p.start}`, 'The campaign cannot run.', 'Check both dates.'] }),
+  start_past: (p) => ({ ja: [`開始日 ${p.start} が過ぎています（今日は ${p.today}）`, '入稿した時点ですぐ配信が始まるおそれがあります。', '開始日を決め直してください。'], en: [`Start ${p.start} has passed (today is ${p.today})`, 'It may start the moment it is submitted.', 'Set a new start date.'] }),
+  review_lead: (p) => ({ ja: [`開始日 ${p.start} まであと${p.lead}日です`, '審査に時間がかかると、開始に間に合いません。', '媒体に審査の目安を確認してください。'], en: [`Only ${p.lead} day(s) until the start on ${p.start}`, 'Ad review may not finish in time.', 'Ask the platform how long review takes.'] }),
+  start_holiday: (p) => ({ ja: [`開始日 ${p.start} が土日か年末年始です`, '初日に問題が出ても、気づく人がいないかもしれません。', '初日に数字を見る担当者を決めるか、平日に変えてください。'], en: [`Start ${p.start} is a weekend or New Year holiday`, 'No one may notice a day-one problem.', 'Name who watches day one, or move to a weekday.'] }),
+  too_short: (p) => ({ ja: [`配信期間が${p.days}日しかありません`, `${p.min}日より短いと、曜日による差と広告の良し悪しを分けにくくなります。`, '期間を延ばすか、判断に使う指標を先に決めてください。'], en: [`The run is only ${p.days} day(s)`, `Under ${p.min} days, weekday effects hide the ad's own result.`, 'Extend it, or agree now which metric decides.'] }),
+  budget_missing: () => ({ ja: ['日予算が空です', '配信量も学習に必要な件数も計算できません。', '日予算を入れてください。'], en: ['Daily budget is empty', 'Delivery and learning cannot be estimated.', 'Add the daily budget.'] }),
+  budget_over: (p) => ({ ja: [`日予算どおり使うと、総予算を${yj(p.diff)}超えます`, `${yj(p.daily)} × ${p.days}日 = ${yj(p.planned)}。総予算は${yj(p.total)}です。`, '日予算、期間、総予算のどれが正しいか確認してください。'], en: [`Daily budget would overspend the total by ${ye(p.diff)}`, `${ye(p.daily)} × ${p.days} days = ${ye(p.planned)}, against a total of ${ye(p.total)}.`, 'Confirm which is right: daily budget, dates or total.'] }),
+  budget_under: (p) => ({ ja: [`日予算どおり使うと、${yj(p.diff)}余ります`, `${yj(p.daily)} × ${p.days}日 = ${yj(p.planned)}。総予算は${yj(p.total)}です。`, '日予算を上げるか、残りの使い道を決めてください。'], en: [`${ye(p.diff)} of the total would stay unspent`, `${ye(p.daily)} × ${p.days} days = ${ye(p.planned)}, against a total of ${ye(p.total)}.`, 'Raise the daily budget or plan the rest.'] }),
+  tracking_untested: (p) => ({ ja: [`コンバージョン計測（${p.event}）が未テストです`, '計測が届かないと、成果が見えず、媒体も学習できません。', '自分で広告のリンクを開いて完了まで進み、管理画面に1件届くか確認してください。'], en: [`Conversion tracking (${p.event}) has not been tested`, 'If the signal does not arrive, results are invisible and the platform cannot learn.', 'Go through the ad link to completion yourself and confirm the event arrives.'] }),
+  tracking_unknown: (p) => ({ ja: [`コンバージョン計測（${p.event}）をテストしたか分かりません`, '空欄を「問題なし」とは扱いません。', 'テストの結果を担当者に確認してください。'], en: [`Unknown whether tracking (${p.event}) was tested`, 'A blank is not treated as a pass.', 'Ask the owner for the test result.'] }),
+  event_missing: () => ({ ja: ['最適化するイベントが決まっていません', '媒体が何を増やせばよいか分かりません。', 'Purchase や AddToCart など、目標を1つ決めてください。'], en: ['No optimisation event is set', 'The platform does not know what to increase.', 'Choose one event, such as Purchase or AddToCart.'] }),
+  event_unlisted: (p) => ({ ja: [`イベント「${p.event}」はヘルプの一覧にありません`, `一覧にあるのは ${p.list} です。ヘルプの内容が古い可能性もあります。`, '管理画面で選べるか確認してください。'], en: [`Event "${p.event}" is not on the help page list`, `Listed: ${p.list}. The page may be out of date.`, 'Check whether the ads manager offers it.'] }),
+  cpa_missing: () => ({ ja: ['想定CPAがないので、学習に足りる予算か判定できません', '件数を推測で埋めることはしません。', '過去の実績か、同じ業種の目安を入れてください。'], en: ['No expected CPA, so learning cannot be judged', 'The tool does not guess it.', 'Add past results or a category benchmark.'] }),
+  tcpa_low: (p) => ({ ja: [`目標CPA ${yj(p.tcpa)} が想定CPA ${yj(p.cpa)} より低いです`, '目標が厳しすぎると、配信量が出にくくなります。', `最初は想定CPAより少し高く置き、件数がたまってから下げてください。`], en: [`Target CPA ${ye(p.tcpa)} is below expected CPA ${ye(p.cpa)}`, 'A target that is too tight limits delivery.', 'Start slightly above the expected CPA and lower it once conversions build up.'] }),
+  learning_weekly: (p) => ({
+    ja: [`この予算で見込めるのは週${p.weekly}件です。目安は週${p.rec}件です`, `週${yj(p.weeklyBudget)} ÷ 想定CPA ${yj(p.cpa)} で計算しました。件数が少ないと媒体が学習しにくく、結果が安定しません。`, (p.mid ? `予算を変えないなら、最適化を「${p.mid}」にする案があります。想定単価 ${yj(p.midCpa)} なら週${p.midWeekly}件です。最終の購入単価も必ず一緒に見てください。` : '予算を変えないなら、カート追加など件数の多いイベントを検討してください。') + `予算で解決するなら、日予算は${yj(p.needDaily)}以上が必要です。最適化イベントは配信開始後に変えられません。`],
+    en: [`This budget brings about ${p.weekly} conversions a week. The guide is ${p.rec}`, `${ye(p.weeklyBudget)} a week ÷ expected CPA ${ye(p.cpa)}. With so few, the platform learns slowly and results swing.`, (p.mid ? `To keep the budget, optimise for ${p.mid}: at ${ye(p.midCpa)} each, that is about ${p.midWeekly} a week. Keep watching the cost per real sale. ` : 'To keep the budget, consider a more frequent event such as add to cart. ') + `To solve it with budget, spend at least ${ye(p.needDaily)} a day. The event cannot be changed after launch.`],
+  }),
+  learning_unverified: (p) => ({ ja: [`この予算で見込めるのは週${p.weekly}件です`, `週${p.rec}件という目安がよく引用されますが、公式ページで確認できていないため、判定には使っていません。`, '媒体の担当者か最新のヘルプで基準を確認してください。'], en: [`This budget brings about ${p.weekly} conversions a week`, `A guide of ${p.rec} a week is widely quoted, but it was not confirmed on an official page, so it does not decide the result.`, 'Confirm the threshold with the platform.'] }),
+  learning_creative: (p) => ({ ja: [`素材${p.ads}本の学習に約${p.weeks}週間かかります。配信は${p.plan}週間です`, `1本あたり${p.per}件、合計${p.need}件が目安です。`, '素材の本数、予算、最適化イベントのどれかを見直してください。'], en: [`${p.ads} creatives need about ${p.weeks} weeks to learn. The run is ${p.plan} weeks`, `The guide is ${p.per} conversions each, ${p.need} in total.`, 'Change the number of creatives, the budget or the event.'] }),
+  learning_total: (p) => ({ ja: [`期間全体で見込めるのは${p.total}件です。目安は${p.rec}件です`, `${yj(p.daily)} × ${p.days}日 ÷ 想定CPA ${yj(p.cpa)} で計算しました。`, '期間か予算を増やすか、件数の多いイベントを検討してください。'], en: [`The whole run brings about ${p.total} conversions. The guide is ${p.rec}`, `${ye(p.daily)} × ${p.days} days ÷ expected CPA ${ye(p.cpa)}.`, 'Extend the run, raise the budget or use a more frequent event.'] }),
+  budget_multiple: (p) => ({ ja: [`日予算 ${yj(p.daily)} は、CPA ${yj(p.base)} の${p.n}倍より少ないです`, `媒体のガイドは、目標CPAの${p.n}倍以上の予算をすすめています。`, `日予算を${yj(p.need)}以上にするか、件数の多いイベントを検討してください。`], en: [`Daily budget ${ye(p.daily)} is under ${p.n}× the CPA of ${ye(p.base)}`, `The platform guide advises at least ${p.n}× the target CPA.`, `Raise it to ${ye(p.need)} or use a more frequent event.`] }),
+  creative_count: (p) => ({ ja: [`素材が${p.ads}本です。おすすめは${p.min}〜${p.max}本です`, '少ないと比べられず、多いと配信が分散します。', '本数を調整してください。'], en: [`${p.ads} creative(s). The guide is ${p.min} to ${p.max}`, 'Too few leaves nothing to compare. Too many splits delivery.', 'Adjust the number.'] }),
+  ad_duplicate: (p) => ({ ja: [`広告名が重複しています：${p.names}`, 'レポートで素材ごとの結果を分けられません。', '広告名を分けてください。'], en: [`Duplicate ad names: ${p.names}`, 'Reports cannot separate the creatives.', 'Give each ad its own name.'] }),
+  url_missing: () => ({ ja: ['リンク先URLが空です', '入稿できません。', 'URLを入れてください。'], en: ['Landing URL is empty', 'The ad cannot be submitted.', 'Add the URL.'] }),
+  url_chars: (p) => ({ ja: [`URLに空白か全角文字があります：${p.url}`, 'リンクが切れるおそれがあります。', '空白を消し、日本語はエンコードしてください。'], en: [`URL has spaces or full-width characters: ${p.url}`, 'The link may break.', 'Remove spaces and encode Japanese text.'] }),
+  url_invalid: (p) => ({ ja: [`URLの形が正しくありません：${p.url}`, 'ページが開きません。', 'https:// から始まるURLを確認してください。'], en: [`URL is not valid: ${p.url}`, 'The page will not open.', 'Check the full https:// URL.'] }),
+  url_staging: (p) => ({ ja: [`テスト用のURLか、置き換え忘れがあります：${p.url}`, 'お客さまがテストページに着いてしまいます。', '本番のURLに変えてください。'], en: [`Looks like a test URL or an unfilled placeholder: ${p.url}`, 'Customers would land on a test page.', 'Use the live URL.'] }),
+  url_double_q: (p) => ({ ja: [`URLに「?」が2つあります：${p.url}`, '2つ目より後ろのパラメータが計測されません。', '2つ目の「?」を「&」に変えてください。'], en: [`URL has two "?" marks: ${p.url}`, 'Parameters after the second one are not read.', 'Change the second "?" to "&".'] }),
+  url_http: (p) => ({ ja: [`URLが http です：${p.url}`, 'ブラウザに警告が出たり、転送で計測が落ちたりします。', 'https のURLに変えてください。'], en: [`URL uses http: ${p.url}`, 'Browsers may warn, and a redirect may drop tracking.', 'Use the https URL.'] }),
+  utm_missing: (p) => ({ ja: [`追跡パラメータが足りません：${p.missing}`, '配信後に、どの広告から来たか分けられません。', '3つのパラメータをすべて付けてください。'], en: [`Tracking parameters missing: ${p.missing}`, 'Visits cannot be traced to this campaign.', 'Add all three parameters.'] }),
+  utm_repeated: (p) => ({ ja: [`同じパラメータが2回あります：${p.keys}`, 'どちらの値が記録されるか分かりません。', '1つにしてください。'], en: [`Parameter appears twice: ${p.keys}`, 'It is unclear which value is recorded.', 'Keep one.'] }),
+  utm_case: (p) => ({ ja: [`パラメータに大文字があります：${p.pairs}`, '大文字と小文字は別の値として集計されます。', '小文字にそろえてください。'], en: [`Capital letters in parameters: ${p.pairs}`, 'Upper and lower case are counted as different values.', 'Use lower case.'] }),
+  utm_shared: (p) => ({ ja: [`utm_campaign「${p.value}」を別のキャンペーン（${p.others}）でも使っています`, '配信後に成果を分けられません。', 'キャンペーンごとに違う値にしてください。'], en: [`utm_campaign "${p.value}" is also used by ${p.others}`, 'Results cannot be separated later.', 'Use one value per campaign.'] }),
+  spec_unverified: () => ({ ja: ['この媒体の素材規定は確認していません', '公式の規定を読めていないため、合格とは表示しません。', '管理画面か公式の規定で確認してください。'], en: ['Creative specs for this platform are not covered', 'The official spec was not read, so this is not shown as a pass.', 'Check the ads manager or the official spec.'] }),
+  image_missing: () => ({ ja: ['画像サイズが分かりません', '空欄を「問題なし」とは扱いません。', '幅と高さを入れてください。'], en: ['Image size is unknown', 'A blank is not treated as a pass.', 'Add width and height.'] }),
+  image_ratio: (p) => ({ ja: [`画像 ${p.w}×${p.h} の比率が規定に合いません`, `使える比率は ${p.allowed} です。`, '規定の比率で作り直してください。'], en: [`Image ${p.w}×${p.h} has the wrong ratio`, `Accepted ratios: ${p.allowed}.`, 'Re-export at an accepted ratio.'] }),
+  image_small: (p) => ({ ja: [`画像 ${p.w}×${p.h} が最小サイズより小さいです`, `最小は ${p.mw}×${p.mh} です。`, '大きい画像に差し替えてください。'], en: [`Image ${p.w}×${p.h} is below the minimum`, `Minimum: ${p.mw}×${p.mh}.`, 'Replace it with a larger one.'] }),
+  image_below_rec: (p) => ({ ja: [`画像 ${p.w}×${p.h} は推奨サイズより小さいです`, `推奨は ${p.mw}×${p.mh} 以上です。入稿はできます。`, '元データがあれば、大きいサイズで書き出してください。'], en: [`Image ${p.w}×${p.h} is below the recommended size`, `Recommended: ${p.mw}×${p.mh} or larger. It can still be submitted.`, 'Export a larger one if the source allows.'] }),
+  image_heavy: (p) => ({ ja: [`画像が ${n(p.kb)}KB で、上限の ${n(p.max)}KB を超えています`, '入稿できません。', '圧縮してください。'], en: [`Image is ${n(p.kb)}KB, over the ${n(p.max)}KB limit`, 'It cannot be submitted.', 'Compress it.'] }),
+  image_format: (p) => ({ ja: [`画像形式 ${p.fmt} は使えません`, `使えるのは ${p.allowed} です。`, '形式を変えて書き出してください。'], en: [`Image format ${p.fmt} is not accepted`, `Accepted: ${p.allowed}.`, 'Export in an accepted format.'] }),
+  text_missing: (p) => ({ ja: [`「${F(p.field, 'ja')}」が空です`, '必須の項目です。', '文言を入れてください。'], en: [`"${F(p.field, 'en')}" is empty`, 'It is required.', 'Add the text.'] }),
+  text_length: (p) => ({ ja: [`「${F(p.field, 'ja')}」が半角${p.n}文字です。規定は${p.min}〜${p.max}文字です`, '全角1文字は半角2文字として数えます。', '規定の長さに直してください。'], en: [`"${F(p.field, 'en')}" is ${p.n} half-width characters. The range is ${p.min} to ${p.max}`, 'One full-width character counts as two.', 'Rewrite it to fit.'] }),
+  text_emoji: () => ({ ja: ['文言に絵文字があります', 'この媒体の入稿規定で禁止されています。', '絵文字を消してください。'], en: ['The copy contains emoji', 'This platform does not allow them.', 'Remove them.'] }),
+  advertiser_brackets: () => ({ ja: ['広告主名に【】があります', 'この媒体の入稿規定で禁止されています。', '正式な会社名か商品名だけにしてください。'], en: ['Advertiser name contains 【】', 'This platform does not allow them.', 'Use only the official company or product name.'] }),
+  claim: (p) => ({ ja: [`強い表現があります：${p.words}`, '根拠がないと、景品表示法の問題になるおそれがあります。このツールは違法かどうかを判断しません。', '根拠の資料があるか、広告主に確認してください。'], en: [`Strong claim in the copy: ${p.words}`, 'Without evidence it may breach Japanese advertising law. This tool does not decide legality.', 'Ask the advertiser for the evidence.'] }),
+};
+
+export const RULE_IDS = Object.keys(M);
+export function describe(f, lang = 'ja') {
+  const [title, why, fix] = M[f.rule](f.params)[lang];
+  return { title, why, fix };
+}
+export const OWNER = { media: { ja: '広告運用', en: 'Media' }, creative: { ja: '制作', en: 'Creative' }, web: { ja: 'Web・計測', en: 'Web and tracking' } };
+export const SEV = { stop: { ja: '配信前に必ず直す', en: 'Must fix before launch' }, fix: { ja: '直したほうがよい', en: 'Should fix' }, check: { ja: '人が確認する', en: 'A person must check' } };
+export const MANUAL = {
+  ja: ['リンク先が実際に開き、商品と価格が広告と同じか', '在庫と、キャンペーンの終了日', '素材の権利と、広告主の最終承認', '請求先と、管理画面の予算上限'],
+  en: ['The landing page opens, and its product and price match the ad', 'Stock and the end date of the offer', 'Usage rights and final sign-off from the advertiser', 'Billing account and the budget cap in the ads manager'],
+};

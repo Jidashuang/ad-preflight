@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>配信前チェック</title>
+<meta name="claude:search" content="広告の配信前に、媒体計画の予算、日付、URL、計測、素材を自動で確認するツール。CSVを読み込むと問題の一覧と担当者への依頼文が出る。青い帯の下に判定と学習量のバーがある。Ad pre-launch checker, media plan QA, campaign preflight checklist.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band">
+  <h1 id="title"></h1>
+  <p id="lead"></p>
+  <div class="lang" role="group" aria-label="Language"><button id="lang-ja" type="button">日本語</button><button id="lang-en" type="button">English</button></div>
+</header>
+<main>
+  <section class="band top">
+    <div id="verdict" aria-live="polite"></div>
+    <div id="gauges"></div>
+  </section>
+  <section class="band" id="findings-section">
+    <div class="head"><h2 id="h-findings"></h2><div id="filters" role="group"></div></div>
+    <div id="findings"></div>
+    <h3 id="h-manual"></h3>
+    <ul id="manual"></ul>
+  </section>
+  <section class="band tint">
+    <div class="head"><h2 id="h-plan"></h2>
+      <div class="actions"><label class="btn" for="file" id="l-file"></label><input id="file" type="file" accept=".csv,text/csv"><button id="b-export" type="button"></button><button id="b-undo" type="button"></button><button id="b-sample" type="button"></button></div></div>
+    <p id="plan-note"></p>
+    <p id="file-note" role="status"></p>
+    <div class="scroll" id="plan" tabindex="0"></div>
+  </section>
+  <section class="band">
+    <div class="head"><h2 id="h-msg"></h2>
+      <div class="actions"><select id="msg-lang" aria-label="Language of the message"><option value="ja">日本語</option><option value="en">English</option><option value="zh">中文</option></select><button id="b-ai" type="button" hidden></button><button id="b-prompt" type="button"></button><button id="b-template" type="button"></button><button id="b-copy" type="button" class="main"></button></div></div>
+    <p id="msg-note"></p>
+    <textarea id="msg" rows="16" spellcheck="false"></textarea>
+    <div id="verify" role="status"></div>
+  </section>
+  <section class="band tint">
+    <h2 id="h-src"></h2>
+    <p id="src-note"></p>
+    <ul id="sources"></ul>
+  </section>
+</main>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
